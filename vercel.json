@@ -1,4 +1,9 @@
 {
   "buildCommand": "node scripts/check-fred.cjs",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "git": {
+    "deploymentEnabled": {
+      "dot/v06-data-reliability": false
+    }
+  }
 }
