@@ -8,7 +8,7 @@ async function main(){
   fs.copyFileSync(path.join(root,'index.html'),path.join(out,'index.html'));
   fs.cpSync(path.join(root,'data'),path.join(out,'data'),{recursive:true});
   const result={checkedAt:new Date().toISOString(),fred:'not_configured'};
-  const key=process.env.FRED_API_KEY;
+  const key=(process.env.FRED_API_KEY || process.env.FRED_API || '').trim();
   if(key){
     try{
       const u=new URL('https://api.stlouisfed.org/fred/series/observations');
