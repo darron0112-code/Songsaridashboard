@@ -29,7 +29,7 @@ footer{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;
 <nav id="nav"></nav><div class="row"><small id="status" role="status">데이터 확인 중</small><button id="reload">새로고침</button></div>
 <section id="market"><h1>글로벌 시장</h1><p class="note market-note">개인 투자 연구 · FMP 최근 제공 일봉 종가 및 FRED 공식 관측치 · 실시간 체결가 아님. 별도 암호 없이 자동 조회합니다.</p><div id="marketApiStatus" class="api-status" role="status">시장 데이터 연결 준비 중</div><div class="grid" id="marketCards"></div><div class="panel"><div class="row"><h2>시장 추이</h2><select id="series"></select></div><div id="ranges" class="controls"></div><div id="chart"></div></div></section>
 <section id="sector" hidden><h1>섹터 순환</h1><div id="sectorApiStatus" class="api-status" role="status">섹터 탭을 열면 조회합니다.</div><div class="panel"><h2>미국 11개 섹터 ETF</h2><div id="periods" class="controls"></div><div id="bars"></div><p class="note" id="coverage"></p><a href="https://finviz.com/map.ashx" target="_blank" rel="noopener">Finviz 히트맵</a> · <a href="https://finviz.com/bubbles.ashx?idx=sp500" target="_blank" rel="noopener">버블맵</a></div></section>
-<section id="macro" hidden><h1>거시경제 · 신용 · 유동성</h1><div id="macroCards" class="grid"></div><p class="note">FRED 공개 관측치: 실시간 체결가가 아니며 발표 지연이 있을 수 있습니다. 금리·OAS는 %와 bp를 구분합니다.</p></section>
+<section id="macro" hidden><h1>거시경제 · 신용 · 유동성</h1><div id="macroApiStatus" class="api-status" role="status">FRED 데이터 연결 준비 중</div><div id="macroCards" class="grid"></div><p class="note">FRED 공개 관측치: 실시간 체결가가 아니며 발표 지연이 있을 수 있습니다. 금리·OAS는 %와 bp를 구분합니다.</p></section>
 <section id="company" hidden><h1>기업 리서치</h1><div id="companyApiStatus" class="api-status" role="status">기업 탭을 열면 조회합니다. 컨센서스는 별도 연동 전입니다.</div><div class="panel"><h2>관심 기업</h2><div class="table"><table><thead><tr><th>티커</th><th>최근 종가($)</th><th>원화 환산</th><th>1일</th><th>예상 EPS</th><th>선행 PER</th><th>예상 영업이익률</th><th>출처</th></tr></thead><tbody id="companies"></tbody></table></div><p class="note">가격 및 컨센서스 기준일을 구분하며 미연결 수치는 표시하지 않습니다.</p></div><div class="panel"><h2>기업 실적 비교</h2><div class="table"><table><thead><tr><th>티커</th><th>항목</th><th>직전</th><th>회사 전망</th><th>시장 예상</th><th>기준일</th><th>출처</th></tr></thead><tbody id="earnings"></tbody></table></div></div></section>
 <section id="strategy" hidden><h1>투자 판단 도구</h1><div class="panel"><h2>가치평가 시나리오</h2><div class="grid" id="vf"></div><div class="grid" id="vo"></div><p class="note">입력 가정에 따른 EPS×PER 평가가격. 실제 목표주가·발생확률이 아닙니다.</p></div><div class="panel"><h2>위험예산 · 포지션 사이징</h2><div class="grid" id="rf"></div><div class="grid" id="ro"></div><p class="note">현물 가정. 갭·슬리피지·환율·레버리지로 실제 손실이 초과될 수 있습니다.</p></div></section>
 <section id="calendar" hidden><h1>경제 · 실적 일정</h1><div class="panel"><div class="table"><table><thead><tr><th>일시 KST</th><th>이벤트</th><th>이전</th><th>예상</th><th>실제</th><th>확인할 변수</th><th>출처</th></tr></thead><tbody id="events"></tbody></table></div></div></section>
@@ -41,56 +41,117 @@ const $=id=>document.getElementById(id), valid=n=>typeof n==='number'&&Number.is
 const link=u=>{try{const v=new URL(u);return v.protocol==='https:'?'<a href="'+esc(v.href)+'" target="_blank" rel="noopener">원문</a>':'—'}catch{return '—'}};
 const tabs={market:'시장',sector:'섹터',macro:'거시·신용',company:'기업',strategy:'투자전략',calendar:'일정',research:'리서치'};
 const sectors={XLK:'정보기술',XLC:'커뮤니케이션',XLY:'경기소비재',XLP:'필수소비재',XLV:'헬스케어',XLF:'금융',XLI:'산업재',XLE:'에너지',XLB:'소재',XLU:'유틸리티',XLRE:'부동산'};
-const market={SP500:'S&P 500',NASDAQCOM:'Nasdaq',SOX:'SOX 반도체',DJIA:'Dow',KOSPI:'KOSPI',KOSDAQ:'KOSDAQ',NIKKEI:'Nikkei',SHANGHAI:'Shanghai',DEXKOUS:'USD/KRW',DEXJPUS:'USD/JPY',DGS10:'미국 10년물',VIXCLS:'VIX',DCOILWTICO:'WTI',DCOILBRENTEU:'Brent',BTC:'Bitcoin',DRAM:'DRAM',EWY:'EWY'};
+const market={SP500:'S&P 500',NASDAQCOM:'Nasdaq',SOX:'SOX 반도체',DJIA:'Dow',KOSPI:'KOSPI',KOSDAQ:'KOSDAQ',NIKKEI:'Nikkei',SHANGHAI:'Shanghai',DEXKOUS:'USD/KRW',DEXJPUS:'USD/JPY',DGS10:'미국 10년물',VIX_FMP:'VIX',DCOILWTICO:'WTI',DCOILBRENTEU:'Brent',BTC:'Bitcoin',DRAM:'DRAM',EWY:'EWY'};
 const macro={DGS2:'미국 2년물',DGS10:'미국 10년물',DGS30:'미국 30년물',T10Y2Y:'10Y-2Y',T10Y3M:'10Y-3M',DFII10:'10년 실질금리',BAMLC0A0CM:'IG OAS',BAMLH0A0HYM2:'HY OAS',VIXCLS:'VIX',WALCL:'연준 총자산',WRESBAL:'은행 준비금',RRPONTSYD:'역레포',WTREGEN:'TGA',NFCI:'금융여건'};
 const watch='NVDA MU AVGO MSFT ORCL CRWV ETN VRT ANET AMD TSM META AMZN GOOGL DRAM EWY'.split(' ');
-let db={series:{},consensus:{},earnings:[],events:[],errors:[]},period='5',range=365;
+const emptyDb={series:{},consensus:{},earnings:[],events:[],errors:[]};
+let db=emptyDb, snapshotDb=emptyDb, liveMacro=emptyDb, imported=false, period='5',range=365;
 function controls(id,options,selected,cb){$(id).replaceChildren(...options.map(([v,n])=>{let b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(v===selected));b.onclick=()=>cb(v);return b}))}
 function tab(t){Object.keys(tabs).forEach(k=>$(k).hidden=k!==t);controls('nav',Object.entries(tabs),t,tab)}tab('market');
 const hist=k=>db.series[k]?.history??[], latest=k=>hist(k).at(-1);
 function ret(k,p){let h=hist(k),l=h.at(-1);if(!l)return null;let b=p==='ytd'?h.filter(x=>x.date.slice(0,4)<l.date.slice(0,4)).at(-1):h[h.length-1-Number(p)];return b&&b.value>0?100*(l.value/b.value-1):null}
-const apiGroups={market:'SP500 NASDAQCOM SOX DJIA KOSPI KOSDAQ NIKKEI SHANGHAI VIXCLS BTC DRAM EWY'.split(' '),sector:Object.keys(sectors),company:watch.filter(k=>!['DRAM','EWY'].includes(k))};
-const apiSeries={},apiErrors={},apiState={},apiPending=new Set(),apiChecked={};
+const apiGroups={market:'SP500 NASDAQCOM SOX DJIA KOSPI KOSDAQ NIKKEI SHANGHAI VIX_FMP BTC DRAM EWY'.split(' '),sector:Object.keys(sectors),company:watch.filter(k=>!['DRAM','EWY'].includes(k))};
+const apiSeries={},apiErrors={},apiPending=new Set(),nextApi={},apiMessages={};
 const messages={plan_restricted:'무료 플랜 미지원',rate_limit:'호출 한도',unavailable:'원자료 미제공',timeout:'응답 시간 초과',provider_error:'공급처 오류'};
+const groupOf=k=>Object.keys(apiGroups).find(group=>apiGroups[group].includes(k));
+const reasonFor=k=>{
+ const group=groupOf(k);
+ if(imported)return '파일에 데이터 없음';
+ if(apiErrors[k])return messages[apiErrors[k]]||(/^http_\d{3}$/.test(apiErrors[k])?'공급처 '+apiErrors[k].slice(5):'공급처 연결 오류');
+ return group?(apiMessages[group]||'API 조회 대기'):'원자료 필요';
+};
 function tile(k,n){
- const q=latest(k),s=db.series[k]??{},p=hist(k).at(-2),r=ret(k,1),delta=q&&p?q.value-p.value:null,change=s.unit==='%'?valid(delta)?(delta>0?'+':'')+fmt(delta*100,1)+'bp':'—':pct(r),isFmp=!!apiSeries[k];
+ const q=latest(k),s=db.series[k]??{},p=hist(k).at(-2),r=ret(k,1),delta=q&&p?q.value-p.value:null,change=s.unit==='%'?valid(delta)?(delta>0?'+':'')+fmt(delta*100,1)+'bp':'—':pct(r),isFmp=!imported&&!!apiSeries[k];
  const unit=s.unit==='USD'?'$':s.unit==='pt'?'':s.unit??'';
  const fx=latest('DEXKOUS');
  const krw=isFmp&&s.unit==='USD'&&q&&fx?'<small>약 '+fmt(q.value*fx.value,0)+'원 · 환율 '+esc(fx.date)+'</small>':'';
- const reason=apiErrors[k]?(messages[apiErrors[k]]||apiErrors[k]):apiGroups.market.includes(k)?'API 조회 대기':'원자료 필요';
- return '<div class="tile"><small>'+esc(n)+' · '+esc(s.symbol||k)+'</small><div class="value '+(isFmp?'quote-value':'')+'">'+(q?fmt(q.value)+(unit?' <span class="unit">'+esc(unit)+'</span>':''):'—')+'</div><div class="'+cls(s.unit==='%'?delta:r)+'">'+(q?change:'미연결')+'</div>'+krw+'<small>'+(q?esc(q.date)+' · '+(isFmp?'FMP 일봉':'FRED')+' · '+link(s.source):esc(reason))+'</small></div>';
+ const reason=reasonFor(k), origin=imported?'사용자 JSON':isFmp?'FMP 일봉 종가':s.source?'FRED 관측치':'출처 미표기';
+ return '<div class="tile"><small>'+esc(n)+' · '+esc(s.symbol||k)+'</small><div class="value '+(isFmp?'quote-value':'')+'">'+(q?fmt(q.value)+(unit?' <span class="unit">'+esc(unit)+'</span>':''):'—')+'</div><div class="'+cls(s.unit==='%'?delta:r)+'">'+(q?change:'미연결')+'</div>'+krw+'<small>'+(q?esc(q.date)+' · '+origin+' · '+link(s.source):esc(reason))+'</small></div>';
 }
-function attachApi(){db.series={...db.series,...apiSeries};}
-function apiStatus(group,msg){const e=$(group+'ApiStatus');if(e)e.textContent=msg}
-async function fetchGroup(group){
- if(!Object.hasOwn(apiGroups,group)||apiPending.has(group))return;
- if(apiChecked[group]&&Date.now()-apiChecked[group]<4*3600000)return;
+function attachApi(){
+ if(imported)return;
+ const series={...snapshotDb.series};
+ for(const [k,v] of Object.entries(liveMacro.series)){
+  if(!series[k]||v.history.at(-1)?.date>=series[k]?.history.at(-1)?.date)series[k]=v;
+ }
+ db={...snapshotDb,series:{...series,...apiSeries},generatedAt:liveMacro.generatedAt??snapshotDb.generatedAt,
+  errors:[...new Set([...snapshotDb.errors,...liveMacro.errors])]};
+}
+function apiStatus(group,msg){apiMessages[group]=msg;const e=$(group+'ApiStatus');if(e)e.textContent=msg}
+const dateTime=s=>{const d=new Date(s);return Number.isFinite(d.getTime())?d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'조회 시각 미확인';};
+const waitSeconds=(raw,fallback,max)=>Number.isFinite(raw)?Math.min(max,Math.max(60,raw)):fallback;
+async function fetchGroup(group,manual=false){
+ if(imported||!Object.hasOwn(apiGroups,group)||apiPending.has(group))return;
+ if(!manual&&Date.now()<(nextApi[group]??0))return;
  apiPending.add(group);apiStatus(group,'FMP 데이터 조회 중…');
  try{
   const r=await fetch('/api/private-quotes?group='+encodeURIComponent(group),{cache:'no-store',credentials:'same-origin'});
-  if(!r.ok)throw Error('HTTP '+r.status);
+  if(!r.ok){
+   const status={401:'Vercel 인증 필요',403:'요청이 차단됨',404:'API 경로 미배포',503:'FMP 설정 누락 또는 사용 미승인',502:'공급처 오류'};
+   throw Error(status[r.status]||'HTTP '+r.status);
+  }
+  if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Vercel 로그인 또는 API 응답 확인 필요');
   const raw=await r.json();
   if(raw.group!==group||!raw.series||typeof raw.series!=='object')throw Error('응답 형식 오류');
+  if(imported)return;
   const parsed=normalize({series:raw.series}).series;
   for(const k of apiGroups[group]){
    if(parsed[k]?.history.length){
     apiSeries[k]={...parsed[k],symbol:String(raw.series[k].symbol||k)};
     delete apiErrors[k];
-   }else apiErrors[k]=String(raw.errors?.[k]||'unavailable');
+   }else{
+    delete apiSeries[k];
+    apiErrors[k]=String(raw.errors?.[k]||'unavailable');
+   }
   }
-  apiChecked[group]=Date.now();attachApi();render();
+  nextApi[group]=Date.now()+waitSeconds(raw.refreshSeconds,14400,14400)*1000;
   const count=apiGroups[group].filter(k=>parsed[k]?.history.length).length;
-  apiStatus(group,count+'/'+apiGroups[group].length+'개 시계열 수신 · '+new Date(raw.checkedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST 조회 · 일봉 종가');
- }catch(e){apiChecked[group]=Date.now()-3.75*3600000;apiStatus(group,'API 연결 오류: '+e.message+' · Vercel 로그인 및 배포 상태 확인');}
- finally{apiPending.delete(group);}
+  apiStatus(group,count+'/'+apiGroups[group].length+'개 시계열 수신 · '+dateTime(raw.checkedAt)+' 조회 · 일봉 종가');
+  attachApi();render();
+ }catch(e){
+  if(imported)return;
+  nextApi[group]=Date.now()+15*60000;
+  apiStatus(group,'API 연결 오류: '+e.message);
+  for(const k of apiGroups[group])if(!apiSeries[k])apiErrors[k]='provider_error';
+  attachApi();render();
+ }finally{apiPending.delete(group);}
 }
-function sectorsView(){controls('periods',[['1','당일'],['5','1주'],['21','1개월'],['252','1년'],['ytd','YTD']],period,p=>{period=p;sectorsView()});let a=Object.entries(sectors).map(([k,n])=>({k,n,v:ret(k,period),d:latest(k)?.date})).sort((a,b)=>(b.v??-Infinity)-(a.v??-Infinity)),max=Math.max(1,...a.filter(x=>valid(x.v)).map(x=>Math.abs(x.v)));$('bars').innerHTML=a.map(x=>'<div class="sector"><div><b>'+x.k+'</b><br><small>'+x.n+'</small></div><div class="track">'+(valid(x.v)?'<div class="bar" style="left:'+(x.v<0?50+x.v/max*49:50)+'%;width:'+Math.abs(x.v)/max*49+'%;background:var(--'+(x.v<0?'red':'green')+')"></div>':'')+'</div><div style="text-align:right" class="'+cls(x.v)+'">'+pct(x.v)+'<br><small>'+esc(x.d??'미연결')+'</small></div></div>').join('');$('coverage').textContent=a.filter(x=>valid(x.v)).length+'/11개 확인 · FMP 제공 일봉 종가 기준 가격수익률(배당 포함 총수익률 아님). 1주/1개월/1년=5/21/252 거래일. YTD=전년 마지막 종가 대비. 수익률은 자금흐름이 아닙니다.'}
+async function fetchMacro(manual=false){
+ if(imported||apiPending.has('macro')||(!manual&&Date.now()<(nextApi.macro??0)))return;
+ apiPending.add('macro');apiStatus('macro','FRED 조회 중…');
+ try{
+  const r=await fetch('/api/macro',{cache:'no-store',credentials:'same-origin'});
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('최신 관측치 API 미연결');
+  const raw=await r.json(), parsed=normalize(raw);
+  if(imported)return;
+  liveMacro={...parsed,series:{...liveMacro.series,...parsed.series}};
+  nextApi.macro=Date.now()+waitSeconds(raw.refreshSeconds,21600,21600)*1000;
+  const label=raw.updateMode==='cached_observations'?'FRED 조회 실패 · 이전 관측치 유지':'FRED '+raw.received+'/'+raw.requested+'개 조회';
+  apiStatus('macro',label+' · '+dateTime(raw.checkedAt));
+  attachApi();render();
+ }catch(e){
+  if(imported)return;
+  nextApi.macro=Date.now()+15*60000;
+  apiStatus('macro',e.message+' · 배포/이전 관측치가 있으면 표시');
+ }finally{apiPending.delete('macro');}
+}
+function sectorsView(){controls('periods',[['1','당일'],['5','1주'],['21','1개월'],['252','1년'],['ytd','YTD']],period,p=>{period=p;sectorsView()});let a=Object.entries(sectors).map(([k,n])=>({k,n,v:ret(k,period),d:latest(k)?.date})).sort((a,b)=>(b.v??-Infinity)-(a.v??-Infinity)),max=Math.max(1,...a.filter(x=>valid(x.v)).map(x=>Math.abs(x.v)));$('bars').innerHTML=a.map(x=>'<div class="sector"><div><b>'+x.k+'</b><br><small>'+x.n+'</small></div><div class="track">'+(valid(x.v)?'<div class="bar" style="left:'+(x.v<0?50+x.v/max*49:50)+'%;width:'+Math.abs(x.v)/max*49+'%;background:var(--'+(x.v<0?'red':'green')+')"></div>':'')+'</div><div style="text-align:right" class="'+cls(x.v)+'">'+pct(x.v)+'<br><small>'+esc(x.d??reasonFor(x.k))+'</small></div></div>').join('');$('coverage').textContent=a.filter(x=>valid(x.v)).length+'/11개 확인 · (FMP 또는 사용자 JSON) 일봉 종가 기준 가격수익률(배당 포함 총수익률 아님). 1주/1개월/1년=5/21/252 거래일. YTD=전년 마지막 종가 대비. 수익률은 자금흐름이 아닙니다.'}
 function chart(){let k=$('series').value,a=hist(k),last=a.at(-1);controls('ranges',[[30,'1개월'],[90,'3개월'],[365,'1년'],[550,'18개월']],range,r=>{range=r;chart()});if(!last){$('chart').textContent='데이터 미연결';return}let cutoff=Date.parse(last.date)-range*86400000;a=a.filter(x=>Date.parse(x.date)>=cutoff);let lo=Math.min(...a.map(x=>x.value)),hi=Math.max(...a.map(x=>x.value));let span=hi-lo||1;let start=Date.parse(a[0].date),end=Date.parse(last.date);let pts=a.map(x=>(55+(Date.parse(x.date)-start)/Math.max(1,end-start)*570)+','+(15+(hi-x.value)/span*170)).join(' ');$('chart').innerHTML='<svg viewBox="0 0 650 220" role="img" aria-label="'+esc(k)+' 추이">'+[0,.5,1].map(t=>'<line x1="55" x2="625" y1="'+(15+t*170)+'" y2="'+(15+t*170)+'" stroke="#41536c" stroke-dasharray="4 4"/><text x="50" y="'+(19+t*170)+'" text-anchor="end" fill="#a9bbcf" font-size="11">'+fmt(hi-t*(hi-lo),1)+'</text>').join('')+'<polyline points="'+pts+'" fill="none" stroke="#83b9ff" stroke-width="2.5"/><text x="55" y="209" fill="#a9bbcf" font-size="11">'+esc(a[0].date)+'</text><text x="625" y="209" text-anchor="end" fill="#a9bbcf" font-size="11">'+esc(last.date)+'</text></svg><small>'+esc(k)+' · '+esc(db.series[k]?.unit)+' · '+link(db.series[k]?.source)+'</small>'}
 function table(id,a,keys){$(id).innerHTML=a.length?a.map(x=>'<tr>'+keys.map(k=>'<td>'+esc(x[k]??'—')+'</td>').join('')+'<td>'+link(x.source)+'</td></tr>').join(''):'<tr><td colspan="'+(keys.length+1)+'" class="muted">검증 데이터 미연결</td></tr>'}
-function render(){let p=$('series').value;$('marketCards').innerHTML=Object.entries(market).map(([k,n])=>tile(k,n)).join('');$('macroCards').innerHTML=Object.entries(macro).map(([k,n])=>tile(k,n)).join('');$('series').innerHTML=Object.entries({...market,...macro,...sectors}).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');if(p)$('series').value=p;chart();sectorsView();let fx=latest('DEXKOUS');$('companies').innerHTML=watch.map(k=>{let q=latest(k),c=db.consensus[k]??{},ep=valid(c.eps)&&c.eps>0?c.eps:null;return '<tr><td><b>'+k+'</b></td><td class="up" style="font-weight:bold">'+(q?fmt(q.value)+' $':'—')+'<br><small>'+esc(q?.date)+'</small></td><td>'+(q&&fx?fmt(q.value*fx.value,0)+'원':'—')+'<br><small>'+esc(fx?.date)+'</small></td><td class="'+cls(ret(k,1))+'">'+pct(ret(k,1))+'</td><td>'+(valid(c.eps)?fmt(c.eps)+' $':'—')+'<br><small>'+esc(c.period)+' '+esc(c.asOf)+'</small></td><td>'+(ep&&q?fmt(q.value/ep)+'배':'—')+'</td><td>'+pct(c.margin)+'</td><td>'+link(c.source??db.series[k]?.source)+'</td></tr>'}).join('');table('earnings',db.earnings,['ticker','metric','prior','guidance','estimate','asOf']);table('events',db.events,['time','name','prior','estimate','actual','focus']);$('status').textContent=Object.keys(db.series).length+'개 시계열 · '+(db.generatedAt??'수집 전')+' · 수집 오류 '+db.errors.length+'개';$('errors').textContent=db.errors.length?db.errors.join(' / '):'연결 전 또는 보고된 오류 없음';}
+function render(){let p=$('series').value;$('marketCards').innerHTML=Object.entries(market).map(([k,n])=>tile(k,n)).join('');$('macroCards').innerHTML=Object.entries(macro).map(([k,n])=>tile(k,n)).join('');$('series').innerHTML=Object.entries({...market,...macro,...sectors}).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');if(p)$('series').value=p;chart();sectorsView();let fx=latest('DEXKOUS');$('companies').innerHTML=watch.map(k=>{let q=latest(k),c=db.consensus[k]??{},ep=valid(c.eps)&&c.eps>0?c.eps:null;return '<tr><td><b>'+k+'</b></td><td class="up" style="font-weight:bold">'+(q?fmt(q.value)+' $':'—')+'<br><small>'+esc(q?.date??reasonFor(k))+'</small></td><td>'+(q&&fx?fmt(q.value*fx.value,0)+'원':'—')+'<br><small>'+esc(fx?.date)+'</small></td><td class="'+cls(ret(k,1))+'">'+pct(ret(k,1))+'</td><td>'+(valid(c.eps)?fmt(c.eps)+' $':'—')+'<br><small>'+esc(c.period)+' '+esc(c.asOf)+'</small></td><td>'+(ep&&q?fmt(q.value/ep)+'배':'—')+'</td><td>'+pct(c.margin)+'</td><td>'+link(c.source??db.series[k]?.source)+'</td></tr>'}).join('');table('earnings',db.earnings,['ticker','metric','prior','guidance','estimate','asOf']);table('events',db.events,['time','name','prior','estimate','actual','focus']);$('status').textContent=Object.keys(db.series).length+'개 시계열 · '+(db.generatedAt??'수집 전')+' · 수집 오류 '+db.errors.length+'개';$('errors').textContent=db.errors.length?db.errors.join(' / '):'연결 전 또는 보고된 오류 없음';}
 function normalize(raw){if(!raw||typeof raw.series!=='object'||raw.series===null)throw Error('series 객체 필요');let series={};for(let [k,v] of Object.entries(raw.series)){if(!/^[A-Za-z0-9_.^-]{1,30}$/.test(k)||!Array.isArray(v?.history))continue;let m=new Map();for(let x of v.history)if(x&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&valid(x.value))m.set(x.date,x.value);series[k]={unit:String(v.unit??''),source:String(v.source??''),history:[...m].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,value])=>({date,value}))}}let arr=k=>Array.isArray(raw[k])?raw[k].filter(x=>x&&typeof x==='object'):[];return {series,consensus:raw.consensus&&typeof raw.consensus==='object'?raw.consensus:{},earnings:arr('earnings'),events:arr('events'),errors:Array.isArray(raw.errors)?raw.errors.map(String):[],generatedAt:String(raw.generatedAt??'기준일 미확인')}}
-async function load(){try{let r=await fetch('./data/market.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);db=normalize(await r.json());attachApi();render();fetchGroup('market')}catch(e){render();$('status').textContent='자동 데이터 미연결 · JSON 직접 불러오기 가능'}}
-$('series').onchange=chart;$('reload').onclick=load;$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let f=e.target.files[0];if(f){db=normalize(JSON.parse(await f.text()));attachApi();render()}}catch(err){$('status').textContent='파일 오류: '+err.message}e.target.value=''};
+async function load(manual=false){
+ imported=false;attachApi();render();
+ fetchMacro(manual);const group=['market','sector','company'].find(k=>!$(k).hidden);
+ if(group)fetchGroup(group,manual);
+ try{
+  const r=await fetch('./data/market.json',{cache:'no-store'});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const snapshot=normalize(await r.json());if(imported)return;
+  snapshotDb=snapshot;attachApi();render();
+ }catch{if(!imported&&!Object.keys(db.series).length)$('status').textContent='배포 데이터 미연결 · API 조회 또는 JSON 불러오기 가능';}
+}
+$('series').onchange=chart;$('reload').onclick=()=>load(true);$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{let f=e.target.files[0];if(f){const newDb=normalize(JSON.parse(await f.text()));imported=true;db=newDb;render();for(const group of [...Object.keys(apiGroups),'macro'])apiStatus(group,'사용자 JSON만 표시 중 · 새로고침으로 자동 데이터 전환');}}catch(err){$('status').textContent='파일 오류: '+err.message}e.target.value=''};
 function fields(id,a,fn){$(id).innerHTML=a.map(([k,n])=>'<label>'+n+'<input type="number" min="0" step="any" id="'+k+'" placeholder="입력"></label>').join('');for(let [k] of a)$(k).oninput=fn;fn()}const num=k=>$(k).value===''?null:Number($(k).value);const result=(n,v,c='')=>'<div class="tile"><small>'+n+'</small><div class="value '+c+'">'+v+'</div></div>';
 function value(){let p=num('price');$('vo').innerHTML=['bear','base','bull'].map((k,i)=>{let e=num(k+'eps'),m=num(k+'pe'),v=e>0&&m>0?e*m:null,r=v!==null&&p>0?100*(v/p-1):null;return result(['약세','기본','강세'][i],v===null?'—':fmt(v)+' $<br><small>'+pct(r)+'</small>',cls(r))}).join('');let b=num('baseeps')*num('basepe'),d=num('beareps')*num('bearpe');if(p>d&&b>p&&d>0)$('vo').innerHTML+=result('기본 상승/약세 하락',fmt((b-p)/(p-d))+' : 1')}
 fields('vf',[['price','현재 주가($)'],['beareps','약세 EPS($)'],['bearpe','약세 PER'],['baseeps','기본 EPS($)'],['basepe','기본 PER'],['bulleps','강세 EPS($)'],['bullpe','강세 PER']],value);
@@ -100,7 +161,14 @@ fields('rf',[['capital','총 자산(원)'],['risk','거래당 허용 손실(%)']
 document.getElementById('nav').addEventListener('click',()=>requestAnimationFrame(()=>{
  const group=['market','sector','company'].find(k=>!document.getElementById(k).hidden);
  if(group)fetchGroup(group);
+ if(!document.getElementById('macro').hidden)fetchMacro();
 }));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){const group=['market','sector','company'].find(k=>!document.getElementById(k).hidden);if(group)fetchGroup(group);}});
-setInterval(()=>{if(!document.hidden){const group=['market','sector','company'].find(k=>!document.getElementById(k).hidden);if(group)fetchGroup(group);}},15*60000);
+function refreshVisible(){
+ if(document.hidden)return;
+ fetchMacro();
+ const group=['market','sector','company'].find(k=>!document.getElementById(k).hidden);
+ if(group)fetchGroup(group);
+}
+document.addEventListener('visibilitychange',refreshVisible);
+setInterval(refreshVisible,15*60000);
 </script></body></html>
