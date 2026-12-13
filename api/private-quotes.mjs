@@ -34,9 +34,7 @@ async function collect(key){
  }
  return {checkedAt:new Date().toISOString(),quotes,errors,source:'Financial Modeling Prep',mode:'personal_quote_snapshot'};
 }
-export default {
- async fetch(request){
-  if(request.method!=='POST')return reply({error:'method_not_allowed'},405);
+export async function POST(request){
   const secret=(process.env.DASHBOARD_ACCESS_TOKEN||'').trim();
   if(secret.length<24)return reply({error:'private_access_not_configured'},503);
   const auth=request.headers.get('authorization')||'';
@@ -47,5 +45,5 @@ export default {
   if(last&&Date.now()-last.at<15*60000)return reply(last.data);
   if(!pending)pending=collect(key).then(data=>{last={at:Date.now(),data};return data;}).finally(()=>{pending=null;});
   try{return reply(await pending);}catch{return reply({error:'collection_failed'},502);}
- }
-};
+}
+export function GET(){return reply({status:'private_endpoint',message:'Authenticated POST required'},405);}
